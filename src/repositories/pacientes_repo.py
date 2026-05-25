@@ -1,19 +1,29 @@
 from src.configuracion.db import get_db
+from src.configuracion.config import PACIENTES_COLLECTION
 
-db = get_db()
-collection = db["pacientes"]
+
+def _collection():
+    return get_db()[PACIENTES_COLLECTION]
+
 
 def obtener_pacientes():
-    return list(collection.find())
+    return list(_collection().find())
+
+
+def obtener_paciente_por_id(paciente_id):
+    return _collection().find_one({"_id": paciente_id})
+
 
 def crear_paciente(data):
-    return collection.insert_one(data)
+    return _collection().insert_one(data)
 
-def eliminar_paciente(paciente_id):
-    return collection.delete_one({"_id": paciente_id})
 
 def actualizar_paciente(paciente_id, datos):
-    return collection.update_one(
+    return _collection().update_one(
         {"_id": paciente_id},
         {"$set": datos}
     )
+
+
+def eliminar_paciente(paciente_id):
+    return _collection().delete_one({"_id": paciente_id})

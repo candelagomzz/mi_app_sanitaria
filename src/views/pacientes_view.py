@@ -1,12 +1,11 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from src.repositories.pacientes_repo import obtener_pacientes, eliminar_paciente
 from src.views.formularios import abrir_formulario_paciente
 from src.views.tensiones_view import abrir_tensiones
 
 
-def abrir_ventana_pacientes():
+def abrir_ventana_pacientes(pacientes_ctrl, tensiones_ctrl):
     ventana = tk.Toplevel()
     ventana.title("Pacientes")
     ventana.geometry("1000x500")
@@ -18,44 +17,27 @@ def abrir_ventana_pacientes():
     frame_botones = ttk.Frame(ventana)
     frame_botones.pack(pady=15)
 
-    btn_nuevo = ttk.Button(
-        frame_botones,
-        text="Nuevo paciente",
-        width=25
-    )
+    btn_nuevo = ttk.Button(frame_botones, text="Nuevo paciente", width=25)
     btn_nuevo.pack(side="left", padx=5)
 
-    btn_eliminar = ttk.Button(
-        frame_botones,
-        text="Eliminar paciente",
-        width=25
-    )
-    btn_eliminar.pack(side="left", padx=5)
-    btn_editar = ttk.Button(
-        frame_botones,
-        text="Editar paciente",
-        width=25
-)
-
+    btn_editar = ttk.Button(frame_botones, text="Editar paciente", width=25)
     btn_editar.pack(side="left", padx=5)
+
+    btn_eliminar = ttk.Button(frame_botones, text="Eliminar paciente", width=25)
+    btn_eliminar.pack(side="left", padx=5)
 
     frame_busqueda = ttk.Frame(ventana)
     frame_busqueda.pack(pady=10)
 
-    lbl_buscar = ttk.Label(frame_busqueda, text="Buscar paciente:")
-    lbl_buscar.pack(side="left", padx=5)
+    ttk.Label(frame_busqueda, text="Buscar paciente:").pack(side="left", padx=5)
 
     entry_buscar = ttk.Entry(frame_busqueda, width=40)
     entry_buscar.pack(side="left", padx=5)
-    contador_label = ttk.Label(
-    ventana,
-    text="Pacientes registrados: 0"
-)
 
+    contador_label = ttk.Label(ventana, text="Pacientes registrados: 0")
     contador_label.pack(pady=5)
 
     columnas = ("nombre", "apellido", "genero", "fechaNacimiento")
-
     tabla = ttk.Treeview(ventana, columns=columnas, show="headings")
     tabla.pack(fill="both", expand=True, padx=10, pady=10)
 
@@ -73,7 +55,7 @@ def abrir_ventana_pacientes():
         for item in tabla.get_children():
             tabla.delete(item)
 
-        pacientes = obtener_pacientes()
+        pacientes = pacientes_ctrl.listar_pacientes()
         pacientes = sorted(pacientes, key=lambda p: p.get("apellido", "").lower())
         filtro = filtro.lower().strip()
         total = 0
@@ -84,94 +66,51 @@ def abrir_ventana_pacientes():
             genero = p.get("género", "")
             fecha = p.get("fechaNacimiento", "")
 
-            texto_busqueda = f"{nombre} {apellido} {genero}".lower()
-
-            if filtro and filtro not in texto_busqueda:
+            if filtro and filtro not in f"{nombre} {apellido} {genero}".lower():
                 continue
 
             if fecha:
                 fecha = fecha.strftime("%d/%m/%Y")
 
             total += 1
-            tabla.insert(
-                "",
-                "end",
-                iid=p.get("_id", ""),
-                values=(
-                    nombre,
-                    apellido,
-                    genero,
-                    fecha
-                )
-            )
-        contador_label.config(
-            text=f"Pacientes registrados: {total}"
-)
+            tabla.insert("", "end", iid=p.get("_id", ""),
+                         values=(nombre, apellido, genero, fecha))
 
-    def buscar_paciente(event=None):
-        texto = entry_buscar.get()
-        cargar_pacientes(texto)
+        contador_label.config(text=f"Pacientes registrados: {total}")
 
     def borrar_paciente():
         selected = tabla.selection()
-
         if not selected:
             messagebox.showwarning("Aviso", "Selecciona un paciente")
             return
 
-        paciente_id = selected[0]
-
         item = tabla.item(selected[0])
-        nombre = item["values"][0]
-        apellido = item["values"][1]
+        nombre, apellido = item["values"][0], item["values"][1]
 
-        confirmar = messagebox.askyesno(
-            "Confirmar",
-            f"¿Eliminar paciente {nombre} {apellido}?"
-        )
-
-        if confirmar:
-            eliminar_paciente(paciente_id)
+        if messagebox.askyesno("Confirmar", f"¿Eliminar paciente {nombre} {apellido}?"):
+            pacientes_ctrl.eliminar_paciente(selected[0])
             messagebox.showinfo("Correcto", "Paciente eliminado correctamente")
             cargar_pacientes(entry_buscar.get())
 
     def editar_paciente():
-
         selected = tabla.selection()
-
         if not selected:
-            messagebox.showwarning(
-                "Aviso",
-                "Selecciona un paciente"
-            )
+            messagebox.showwarning("Aviso", "Selecciona un paciente")
             return
-
-        paciente_id = selected[0]
-
-        abrir_formulario_paciente(
-            cargar_pacientes,
-            paciente_id
-        )
+        abrir_formulario_paciente(pacientes_ctrl, cargar_pacientes, selected[0])
 
     def on_select(event):
         selected = tabla.selection()
         if selected:
-           paciente_id = selected[0]
+            item = tabla.item(selected[0])
+            nombre_completo = f"{item['values'][0]} {item['values'][1]}"
+            abrir_tensiones(tensiones_ctrl, selected[0], nombre_completo)
 
-           item = tabla.item(selected[0])
-
-           nombre = item["values"][0]
-           apellido = item["values"][1]
-
-           nombre_completo = f"{nombre} {apellido}"
-
-           abrir_tensiones(paciente_id, nombre_completo)
-
-    entry_buscar.bind("<KeyRelease>", buscar_paciente)
+    entry_buscar.bind("<KeyRelease>", lambda e: cargar_pacientes(entry_buscar.get()))
     tabla.bind("<<TreeviewSelect>>", on_select)
 
-    btn_nuevo.config(command=lambda: abrir_formulario_paciente(cargar_pacientes))
-    btn_eliminar.config(command=borrar_paciente)
+    btn_nuevo.config(command=lambda: abrir_formulario_paciente(pacientes_ctrl, cargar_pacientes))
     btn_editar.config(command=editar_paciente)
+    btn_eliminar.config(command=borrar_paciente)
 
     cargar_pacientes()

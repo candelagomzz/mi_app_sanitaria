@@ -1,26 +1,20 @@
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 
-from src.repositories.tensiones_repo import (
-    obtener_tensiones_por_paciente,
-    eliminar_tension
-)
-
 from src.views.formularios import abrir_formulario_tension
 
 
-def abrir_tensiones(paciente_id, nombre_paciente):
+def abrir_tensiones(tensiones_ctrl, paciente_id, nombre_paciente):
     ventana = tk.Toplevel()
     ventana.title("Tensiones")
     ventana.geometry("1050x600")
     ventana.configure(bg="#f5f6fa")
 
-    titulo = ttk.Label(
+    ttk.Label(
         ventana,
         text=f"Tensiones de {nombre_paciente}",
         style="Titulo.TLabel"
-    )
-    titulo.pack(pady=10)
+    ).pack(pady=10)
 
     lbl_estudio = ttk.Label(
         ventana,
@@ -32,27 +26,9 @@ def abrir_tensiones(paciente_id, nombre_paciente):
     frame_botones = ttk.Frame(ventana)
     frame_botones.pack(pady=10)
 
-    columnas = (
-        "fecha",
-        "sistolica",
-        "diastolica",
-        "estado",
-        "valoracion"
-    )
-
-    tabla = ttk.Treeview(
-        ventana,
-        columns=columnas,
-        show="headings",
-        height=12
-    )
-
-    tabla.pack(
-        fill="both",
-        expand=True,
-        padx=10,
-        pady=10
-    )
+    columnas = ("fecha", "sistolica", "diastolica", "estado", "valoracion")
+    tabla = ttk.Treeview(ventana, columns=columnas, show="headings", height=12)
+    tabla.pack(fill="both", expand=True, padx=10, pady=10)
 
     tabla.heading("fecha", text="Fecha")
     tabla.heading("sistolica", text="Sistólica")
@@ -74,89 +50,51 @@ def abrir_tensiones(paciente_id, nombre_paciente):
         for item in tabla.get_children():
             tabla.delete(item)
 
-        tensiones = obtener_tensiones_por_paciente(paciente_id)
-
         tensiones = sorted(
-            tensiones,
+            tensiones_ctrl.listar_tensiones_por_paciente(paciente_id),
             key=lambda t: t.get("fecha")
         )
 
-        if tensiones:
-            sistolicas = []
-            diastolicas = []
+        # Estudio: media y última toma usando el controller
+        media_s, media_d = tensiones_ctrl.media_tensiones(paciente_id)
+        ultima = tensiones_ctrl.ultima_toma(paciente_id)
 
-            for t in tensiones:
-                valores = t.get("valores", {})
-
-                sistolica = valores.get("sistolica")
-                diastolica = valores.get("diastolica")
-
-                if sistolica is not None:
-                    sistolicas.append(sistolica)
-
-                if diastolica is not None:
-                    diastolicas.append(diastolica)
-
-            media_sistolica = round(
-                sum(sistolicas) / len(sistolicas),
-                1
-            )
-
-            media_diastolica = round(
-                sum(diastolicas) / len(diastolicas),
-                1
-            )
-
-            ultima = tensiones[-1]
-            valores_ultima = ultima.get("valores", {})
-
+        if media_s is not None:
+            v_ultima = ultima.get("valores", {})
             lbl_estudio.config(
                 text=(
-                    f"Media: {media_sistolica}/{media_diastolica} mmHg | "
-                    f"Última toma: "
-                    f"{valores_ultima.get('sistolica')}/"
-                    f"{valores_ultima.get('diastolica')} mmHg"
+                    f"Media: {media_s}/{media_d} mmHg | "
+                    f"Última toma: {v_ultima.get('sistolica')}/"
+                    f"{v_ultima.get('diastolica')} mmHg"
                 )
             )
-
         else:
-            lbl_estudio.config(
-                text="Media: - | Última toma: -"
-            )
+            lbl_estudio.config(text="Media: - | Última toma: -")
 
         for t in tensiones:
             fecha = t.get("fecha", "")
-
             if fecha:
                 fecha = fecha.strftime("%d/%m/%Y %H:%M")
 
             valores = t.get("valores", {})
-
             valoracion = t.get("valoracion", "")
             valoracion_lower = valoracion.lower()
 
-            tag = ""
-
             if "normal" in valoracion_lower:
                 tag = "normal"
-
-            elif (
-                "elevada" in valoracion_lower
-                or "hipotensión" in valoracion_lower
-                or "hipotension" in valoracion_lower
-            ):
+            elif ("elevada" in valoracion_lower
+                  or "hipotensión" in valoracion_lower
+                  or "hipotension" in valoracion_lower):
                 tag = "elevada"
-
-            elif (
-                "hipertensión" in valoracion_lower
-                or "hipertension" in valoracion_lower
-                or "crisis" in valoracion_lower
-            ):
+            elif ("hipertensión" in valoracion_lower
+                  or "hipertension" in valoracion_lower
+                  or "crisis" in valoracion_lower):
                 tag = "hipertension"
+            else:
+                tag = "normal" if t.get("valor_en_rango") else "hipertension"
 
             tabla.insert(
-                "",
-                "end",
+                "", "end",
                 iid=t.get("_id", ""),
                 values=(
                     fecha,
@@ -170,60 +108,28 @@ def abrir_tensiones(paciente_id, nombre_paciente):
 
     def borrar_tension():
         selected = tabla.selection()
-
         if not selected:
-            messagebox.showwarning(
-                "Aviso",
-                "Selecciona una tensión"
-            )
+            messagebox.showwarning("Aviso", "Selecciona una tensión")
             return
-
-        tension_id = selected[0]
-
-        confirmar = messagebox.askyesno(
-            "Confirmar",
-            "¿Eliminar esta tensión?"
-        )
-
-        if confirmar:
-            eliminar_tension(tension_id)
-
-            messagebox.showinfo(
-                "Correcto",
-                "Tensión eliminada correctamente"
-            )
-
+        if messagebox.askyesno("Confirmar", "¿Eliminar esta tensión?"):
+            tensiones_ctrl.eliminar_tension(selected[0])
+            messagebox.showinfo("Correcto", "Tensión eliminada correctamente")
             cargar_tensiones()
 
     def editar_tension():
         selected = tabla.selection()
-
         if not selected:
-            messagebox.showwarning(
-                "Aviso",
-                "Selecciona una tensión"
-            )
+            messagebox.showwarning("Aviso", "Selecciona una tensión")
             return
-
-        tension_id = selected[0]
-
-        abrir_formulario_tension(
-            paciente_id,
-            cargar_tensiones,
-            tension_id
-        )
+        abrir_formulario_tension(tensiones_ctrl, paciente_id, cargar_tensiones, selected[0])
 
     def exportar_informe():
-        tensiones = obtener_tensiones_por_paciente(
-            paciente_id
-        )
-
+        tensiones = tensiones_ctrl.listar_tensiones_por_paciente(paciente_id)
         ruta = filedialog.asksaveasfilename(
             defaultextension=".txt",
             filetypes=[("Archivo de texto", "*.txt")],
             title="Guardar informe"
         )
-
         if not ruta:
             return
 
@@ -235,63 +141,36 @@ def abrir_tensiones(paciente_id, nombre_paciente):
 
             for t in tensiones:
                 fecha = t.get("fecha", "")
-
                 if fecha:
                     fecha = fecha.strftime("%d/%m/%Y %H:%M")
-
                 valores = t.get("valores", {})
-
                 archivo.write(f"Fecha: {fecha}\n")
-                archivo.write(
-                    f"Sistólica: {valores.get('sistolica', '')}\n"
-                )
-                archivo.write(
-                    f"Diastólica: {valores.get('diastolica', '')}\n"
-                )
+                archivo.write(f"Sistólica: {valores.get('sistolica', '')}\n")
+                archivo.write(f"Diastólica: {valores.get('diastolica', '')}\n")
                 archivo.write(f"Estado: {t.get('estado', '')}\n")
-                archivo.write(
-                    f"Valoración: {t.get('valoracion', '')}\n"
-                )
+                archivo.write(f"Valoración: {t.get('valoracion', '')}\n")
                 archivo.write("-" * 40 + "\n")
 
-        messagebox.showinfo(
-            "Correcto",
-            "Informe exportado correctamente"
-        )
+        messagebox.showinfo("Correcto", "Informe exportado correctamente")
 
-    btn_nueva = ttk.Button(
-        frame_botones,
-        text="Nueva tensión",
-        width=20,
-        command=lambda: abrir_formulario_tension(
-            paciente_id,
-            cargar_tensiones
-        )
-    )
-    btn_nueva.pack(side="left", padx=5)
+    ttk.Button(
+        frame_botones, text="Nueva tensión", width=20,
+        command=lambda: abrir_formulario_tension(tensiones_ctrl, paciente_id, cargar_tensiones)
+    ).pack(side="left", padx=5)
 
-    btn_editar = ttk.Button(
-        frame_botones,
-        text="Editar tensión",
-        width=20,
+    ttk.Button(
+        frame_botones, text="Editar tensión", width=20,
         command=editar_tension
-    )
-    btn_editar.pack(side="left", padx=5)
+    ).pack(side="left", padx=5)
 
-    btn_eliminar = ttk.Button(
-        frame_botones,
-        text="Eliminar tensión",
-        width=20,
+    ttk.Button(
+        frame_botones, text="Eliminar tensión", width=20,
         command=borrar_tension
-    )
-    btn_eliminar.pack(side="left", padx=5)
+    ).pack(side="left", padx=5)
 
-    btn_exportar = ttk.Button(
-        frame_botones,
-        text="Exportar informe",
-        width=20,
+    ttk.Button(
+        frame_botones, text="Exportar informe", width=20,
         command=exportar_informe
-    )
-    btn_exportar.pack(side="left", padx=5)
+    ).pack(side="left", padx=5)
 
     cargar_tensiones()
